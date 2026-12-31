@@ -1,0 +1,236 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#070b18">
+<meta name="description" content="Enter MAGNET MADNESS. Control the force, collect coins and master the chaos. An original arcade game by JB PRODUCTION EMPIRE.">
+<title>MAGNET MADNESS | Official Game</title>
+<style>
+:root {
+  --bg:#070b18;
+  --panel:#101a30;
+  --blue:#38bdf8;
+  --purple:#a78bfa;
+  --white:#f4f7ff;
+  --muted:#a5b2ca;
+}
+* {box-sizing:border-box;margin:0;padding:0}
+html {scroll-behavior:smooth}
+body {
+  background:var(--bg);
+  color:var(--white);
+  font-family:Arial,Helvetica,sans-serif;
+  overflow-x:hidden;
+}
+a {color:inherit;text-decoration:none}
+header {
+  display:flex;justify-content:space-between;align-items:center;
+  padding:22px 8%;border-bottom:1px solid #ffffff12;
+  position:relative;z-index:2;
+}
+.logo {font-weight:900;letter-spacing:2px;font-size:19px}
+.logo span {color:var(--blue)}
+nav {display:flex;gap:28px;color:var(--muted);font-size:14px}
+nav a:hover {color:var(--blue)}
+.hero {
+  min-height:690px;padding:90px 8% 75px;
+  display:flex;align-items:center;justify-content:space-between;
+  gap:45px;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse at 75% 45%,#183a6b70,transparent 42%),
+             radial-gradient(ellipse at 20% 80%,#512a9560,transparent 38%);
+}
+.hero-content {max-width:620px;position:relative;z-index:1}
+.tag {
+  display:inline-block;border:1px solid #38bdf866;
+  background:#38bdf815;color:var(--blue);
+  border-radius:30px;padding:10px 16px;font-size:11px;
+  letter-spacing:2px;font-weight:bold;margin-bottom:25px;
+}
+h1 {
+  font-size:clamp(48px,8vw,88px);line-height:.98;
+  letter-spacing:-4px;font-weight:1000;
+}
+h1 span {
+  display:block;color:transparent;
+  -webkit-text-stroke:1px var(--blue);
+}
+.hero-content p {
+  color:var(--muted);font-size:17px;line-height:1.8;
+  max-width:510px;margin:25px 0 32px;
+}
+.actions {display:flex;gap:15px;flex-wrap:wrap}
+.btn {
+  display:inline-flex;justify-content:center;align-items:center;
+  padding:17px 29px;border-radius:9px;font-weight:900;
+  font-size:14px;letter-spacing:1px;transition:.2s;
+}
+.primary {
+  color:#06101d;background:linear-gradient(100deg,#38bdf8,#a78bfa);
+  box-shadow:0 8px 35px #38bdf833;
+}
+.primary:hover {transform:translateY(-4px);box-shadow:0 12px 40px #38bdf866}
+.secondary {border:1px solid #ffffff35;color:var(--white)}
+.secondary:hover {border-color:var(--blue);color:var(--blue)}
+.visual {
+  width:min(420px,90vw);aspect-ratio:1;position:relative;
+  display:grid;place-items:center;flex-shrink:0;
+}
+.orbit {
+  position:absolute;width:100%;height:100%;border-radius:50%;
+  border:1px solid #38bdf833;transform:rotate(-25deg) scaleY(.55);
+  box-shadow:0 0 40px #38bdf811;
+}
+.orbit.two {transform:rotate(55deg) scaleY(.55);border-color:#a78bfa44}
+.orbit.three {width:75%;height:75%;border-style:dashed}
+.energy {
+  width:45%;aspect-ratio:1;border-radius:50%;
+  background:radial-gradient(circle at 32% 28%,#ffffff,#7dd3fc 12%,#2563eb 38%,#312e81 70%,#080b20);
+  box-shadow:0 0 30px #38bdf8,0 0 90px #2563ebaa,0 0 150px #8b5cf655;
+  animation:float 3s ease-in-out infinite;
+  position:relative;
+}
+.energy:after {
+  content:"";position:absolute;inset:-15px;border:2px solid #7dd3fc66;
+  border-radius:50%;filter:blur(2px);
+}
+@keyframes float {50%{transform:translateY(-17px) scale(1.04)}}
+.section {padding:85px 8%;text-align:center}
+.eyebrow {color:var(--blue);font-size:12px;letter-spacing:3px;font-weight:bold}
+.section h2 {font-size:clamp(30px,5vw,45px);margin:16px 0}
+.section-intro {color:var(--muted);line-height:1.8;max-width:650px;margin:0 auto 42px}
+.features {
+  display:grid;grid-template-columns:repeat(3,1fr);gap:20px;
+  text-align:left;
+}
+.feature {
+  padding:30px;background:linear-gradient(145deg,#14213c,#0b1223);
+  border:1px solid #ffffff13;border-radius:16px;
+  transition:.25s;
+}
+.feature:hover {transform:translateY(-6px);border-color:#38bdf855}
+.feature .symbol {font-size:30px;margin-bottom:20px}
+.feature h3 {margin-bottom:12px;font-size:19px}
+.feature p {color:var(--muted);font-size:14px;line-height:1.8}
+.play-section {
+  margin:20px 8% 85px;padding:65px 25px;border-radius:22px;
+  background:radial-gradient(ellipse at top,#244a77,#111c35 65%);
+  border:1px solid #38bdf833;text-align:center;
+}
+.play-section h2 {font-size:clamp(30px,5vw,48px);margin:14px 0}
+.play-section p {color:#c1cce0;margin:0 auto 27px;line-height:1.8}
+footer {
+  border-top:1px solid #ffffff14;padding:30px 8%;
+  display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;
+  color:var(--muted);font-size:12px;
+}
+footer strong {color:var(--white)}
+@media(max-width:800px) {
+  header {padding:20px 5%}
+  nav {gap:13px;font-size:12px}
+  .hero {padding:75px 6%;flex-direction:column;text-align:center}
+  .hero-content p {margin-left:auto;margin-right:auto}
+  .actions {justify-content:center}
+  .visual {width:min(340px,85vw)}
+  .features {grid-template-columns:1fr}
+  .section {padding:70px 6%}
+  .play-section {margin:15px 5% 65px}
+}
+@media(max-width:420px) {
+  nav {gap:9px}
+  nav a {font-size:11px}
+  .logo {font-size:15px}
+  h1 {letter-spacing:-2px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <a href="index.html" class="logo">MAGNET <span>MADNESS</span></a>
+  <nav>
+    <a href="#about">About</a>
+    <a href="#features">Features</a>
+    <a href="game.html">Play</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <div class="hero-content">
+    <div class="tag">AN ORIGINAL ARCADE EXPERIENCE</div>
+    <h1>MAGNET <span>MADNESS</span></h1>
+    <p>
+      Control the force. Master the chaos.
+      Enter a world of magnetic energy, dangerous obstacles
+      and valuable rewards. Switch your magnetic power,
+      collect coins and see how long you can survive.
+    </p>
+    <div class="actions">
+      <a class="btn primary" href="game.html">▶ &nbsp; PLAY NOW</a>
+      <a class="btn secondary" href="#about">DISCOVER THE GAME</a>
+    </div>
+  </div>
+  <div class="visual" aria-label="Glowing magnetic energy sphere">
+    <div class="orbit"></div>
+    <div class="orbit two"></div>
+    <div class="orbit three"></div>
+    <div class="energy"></div>
+  </div>
+</section>
+
+<section class="section" id="about">
+  <div class="eyebrow">WELCOME TO THE ARENA</div>
+  <h2>One Force. Endless Possibilities.</h2>
+  <p class="section-intro">
+    MAGNET MADNESS is an arcade survival experience built around
+    the power of attraction and repulsion. Make quick decisions,
+    avoid danger and keep improving your performance.
+  </p>
+</section>
+
+<section class="section" id="features" style="padding-top:10px">
+  <div class="eyebrow">GAME FEATURES</div>
+  <h2>Master Your Magnetic Power</h2>
+  <p class="section-intro">
+    Every move matters. Every decision can change your run.
+  </p>
+  <div class="features">
+    <article class="feature">
+      <div class="symbol">🧲</div>
+      <h3>Attract & Repel</h3>
+      <p>Switch magnetic forces to collect rewards and deal with approaching dangers.</p>
+    </article>
+    <article class="feature">
+      <div class="symbol">🪙</div>
+      <h3>Collect & Unlock</h3>
+      <p>Gather coins, unlock different ball skins and personalise your experience.</p>
+    </article>
+    <article class="feature">
+      <div class="symbol">🏆</div>
+      <h3>Challenges & Progress</h3>
+      <p>Complete missions, earn XP, level up and challenge your best score.</p>
+    </article>
+  </div>
+</section>
+
+<section class="play-section">
+  <div class="eyebrow">THE ARENA IS WAITING</div>
+  <h2>Ready to Control the Force?</h2>
+  <p>Step into the arena and see what you can achieve.</p>
+  <a href="game.html" class="btn primary">▶ &nbsp; PLAY MAGNET MADNESS</a>
+</section>
+</main>
+
+<footer>
+  <div><strong>MAGNET MADNESS</strong> — Control the Force. Master the Chaos.</div>
+  <div>Developed by <strong>JB PRODUCTION EMPIRE</strong></div>
+  <div>© <span id="year"></span> JB PRODUCTION EMPIRE. All rights reserved.</div>
+</footer>
+
+<script>
+document.getElementById("year").textContent = new Date().getFullYear();
+</script>
+</body>
+</html>
