@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MAGNET MADNESS | JB PRODUCTION EMPIRE</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#070b18;color:white;
+ font-family:Arial,sans-serif;overflow:hidden;
+ touch-action:none;
+}
+#game{
+ display:block;width:100vw;height:100vh;
+ background:radial-gradient(ellipse at center,#17264b,#070b18 75%);
+}
+#hud{
+ position:absolute;top:15px;left:0;width:100%;
+ display:flex;justify-content:space-around;
+ font-weight:bold;font-size:15px;pointer-events:none;
+ text-shadow:0 2px 8px #000;
+}
+#mode{
+ position:absolute;top:58px;left:50%;
+ transform:translateX(-50%);
+ color:#55dcff;font-weight:bold;font-size:14px;
+}
+#controls{
+ position:absolute;bottom:25px;left:0;width:100%;
+ display:flex;justify-content:center;gap:20px;
+}
+button{
+ border:2px solid #53dfff;border-radius:18px;
+ background:#102448;color:white;padding:15px 23px;
+ font-size:15px;font-weight:bold;
+ box-shadow:0 0 15px #148bc9;
+}
+button:active{transform:scale(.95)}
+#overlay{
+ position:absolute;inset:0;background:#050817df;
+ display:flex;align-items:center;justify-content:center;
+ text-align:center;padding:25px;
+}
+.panel{max-width:360px}
+h1{color:#4bdcff;font-size:34px;margin:0 0 10px}
+p{line-height:1.6;color:#d2ddf4}
+#overlay button{margin-top:12px}
+.hidden{display:none!important}
+.small{font-size:12px;color:#8798b8}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+ <div>SCORE: <span id="score">0</span></div>
+ <div>COINS: <span id="coins">0</span></div>
+ <div>BEST: <span id="best">0</span></div>
+</div>
+
+<div id="mode">MAGNET: ATTRACT</div>
+
+<div id="controls">
+ <button id="switch">SWITCH FORCE</button>
+ <button id="pause">PAUSE</button>
+</div>
+
+<div id="overlay">
+ <div class="panel">
+  <h1>MAGNET MADNESS</h1>
+  <p>Control the force. Master the chaos.</p>
+  <p>Attract coins and push dangerous objects away. Survive for as long as possible!</p>
+  <p class="small">Tap SWITCH FORCE to change magnetic power.<br>
+  Keyboard: SPACE to switch, P to pause.</p>
+  <button id="start">START GAME</button>
+  <p class="small">JB PRODUCTION EMPIRE</p>
+ </div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const scoreEl=document.getElementById("score");
+const coinsEl=document.getElementById("coins");
+const bestEl=document.getElementById("best");
+const modeEl=document.getElementById("mode");
+const overlay=document.getElementById("overlay");
+
+let W,H,player,objects,particles;
+let score=0,coins=0,best=Number(localStorage.getItem("magnetBest")||0);
+let playing=false,paused=false,attract=true;
+let last=0,spawnTimer=0,coinTimer=0,time=0;
+let pointerDown=false;
+
+bestEl.textContent=best;
+
+function resize(){
+ W=canvas.width=innerWidth*devicePixelRatio;
+ H=canvas.height=innerHeight*devicePixelRatio;
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+ W=innerWidth;H=innerHeight;
+ if(player){player.x=W/2;player.y=H*.65;}
+}
+addEventListener("resize",resize);
+resize();
+
+function reset(){
+ score=0;coins=0;time=0;spawnTimer=0;coinTimer=0;
+ attract=true;paused=false;
+ player={x:W/2,y:H*.65,r:17};
+ objects=[];particles=[];
+ updateHUD();
+ modeEl.textContent="MAGNET: ATTRACT";
+}
+
+function updateHUD(){
+ scoreEl.textContent=Math.floor(score);
+ coinsEl.textContent=coins;
+ bestEl.textContent=best;
+}
+
+function switchForce(){
+ if(!playing||paused)return;
+ attract=!attract;
+ modeEl.textContent=attract?"MAGNET: ATTRACT":"MAGNET: REPEL";
+ modeEl.style.color=attract?"#55dcff":"#ff7cba";
+}
+
+function spawn(type){
+ const x=35+Math.random()*(W-70);
+ objects.push({
+  x,y:-25,r:type==="coin"?10:14,
+  type,
+  vx:(Math.random()-.5)*1.5,
+  vy:1.5+Math.random()*1.3
+ });
+}
+
+function burst(x,y,color){
+ for(let i=0;i<9;i++){
+  particles.push({
+   x,y,vx:(Math.random()-.5)*5,
+   vy:(Math.random()-.5)*5,
+   life:25,color
+  });
+ }
+}
+
+function drawPlayer(){
+ ctx.save();
+ ctx.shadowBlur=25;
+ ctx.shadowColor=attract?"#35dfff":"#ff4caa";
+ const g=ctx.createRadialGradient(
+  player.x-5,player.y-6,2,player.x,player.y,player.r
+ );
+ g.addColorStop(0,"#ffffff");
+ g.addColorStop(.35,attract?"#60eaff":"#ff8acb");
+ g.addColorStop(1,attract?"#0871d9":"#a00065");
+ ctx.fillStyle=g;
+ ctx.beginPath();
+ ctx.arc(player.x,player.y,player.r,0,Math.PI*2);
+ ctx.fill();
+ ctx.strokeStyle=attract?"#65eaff":"#ff80c8";
+ ctx.lineWidth=2;
+ ctx.beginPath();
+ ctx.arc(player.x,player.y,player.r+8+Math.sin(time*5)*2,0,Math.PI*2);
+ ctx.stroke();
+ ctx.restore();
+}
+
+function drawObjects(){
+ objects.forEach(o=>{
+  ctx.save();
+  ctx.shadowBlur=18;
+  if(o.type==="coin"){
+   ctx.shadowColor="#ffd84d";
+   ctx.fillStyle="#ffd84d";
+  }else{
+   ctx.shadowColor="#ff426e";
+   ctx.fillStyle="#ff426e";
+  }
+  ctx.beginPath();
+  ctx.arc(o.x,o.y,o.r,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle="#ffffff";
+  ctx.font="bold 12px Arial";
+  ctx.textAlign="center";
+  ctx.textBaseline="middle";
+  ctx.fillText(o.type==="coin"?"$":"!",o.x,o.y);
+  ctx.restore();
+ });
+}
+
+function drawBackground(){
+ ctx.strokeStyle="#172b4e";
+ ctx.lineWidth=1;
+ const spacing=55;
+ const offset=(time*22)%spacing;
+ for(let y=-spacing;y<H+spacing;y+=spacing){
+  ctx.beginPath();
+  ctx.moveTo(0,y+offset);
+  ctx.lineTo(W,y+offset);
+  ctx.stroke();
+ }
+ for(let x=0;x<W;x+=spacing){
+  ctx.beginPath();
+  ctx.moveTo(x,0);
+  ctx.lineTo(x,H);
+  ctx.stroke();
+ }
+}
+
+function endGame(){
+ playing=false;
+ if(score>best){
+  best=Math.floor(score);
+  localStorage.setItem("magnetBest",best);
+ }
+ updateHUD();
+ overlay.classList.remove("hidden");
+ overlay.innerHTML=`
+ <div class="panel">
+ <h1>GAME OVER</h1>
+ <p>Final score: <strong>${Math.floor(score)}</strong></p>
+ <p>Coins collected: <strong>${coins}</strong></p>
+ <p>Best score: <strong>${best}</strong></p>
+ <button id="start">PLAY AGAIN</button>
+ <p class="small">JB PRODUCTION EMPIRE</p>
+ </div>`;
+ document.getElementById("start").onclick=startGame;
+}
+
+function startGame(){
+ reset();
+ playing=true;
+ last=performance.now();
+ overlay.classList.add("hidden");
+ requestAnimationFrame(loop);
+}
+
+function loop(now){
+ if(!playing)return;
+ requestAnimationFrame(loop);
+ if(paused)return;
+
+ let dt=Math.min((now-last)/16.67,2);
+ last=now;time+=dt/60;
+
+ score+=.12*dt;
+ spawnTimer+=dt;
+ coinTimer+=dt;
+
+ if(spawnTimer>Math.max(24,65-time*1.5)){
+  spawn("danger");spawnTimer=0;
+ }
+ if(coinTimer>48){
+  spawn("coin");coinTimer=0;
+ }
+
+ ctx.clearRect(0,0,W,H);
+ drawBackground();
+
+ objects.forEach(o=>{
+  let dx=player.x-o.x,dy=player.y-o.y;
+  let distance=Math.sqrt(dx*dx+dy*dy)||1;
+  let force=attract?1:-1;
+
+  if(distance<145){
+   o.vx+=dx/distance*.12*force*dt;
+   o.vy+=dy/distance*.12*force*dt;
+  }
+
+  o.x+=o.vx*dt;
+  o.y+=o.vy*dt;
+  o.vx*=.995;
+  o.vy+=.012*dt;
+ });
+
+ objects=objects.filter(o=>{
+  const d=Math.hypot(o.x-player.x,o.y-player.y);
+
+  if(d<player.r+o.r){
+   if(o.type==="coin"){
+    coins++;score+=10;
+    burst(o.x,o.y,"#ffd84d");
+    updateHUD();
+    return false;
+   }
+   if(attract){endGame();return true;}
+   burst(o.x,o.y,"#ff426e");
+   score+=5;
+   return false;
+  }
+  return o.y<H+40&&o.x>-50&&o.x<W+50;
+ });
+
+ particles=particles.filter(p=>p.life>0);
+ particles.forEach(p=>{
+  p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt;
+  ctx.globalAlpha=Math.max(0,p.life/25);
+  ctx.fillStyle=p.color;
+  ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();
+ });
+ ctx.globalAlpha=1;
+
+ drawObjects();
+ drawPlayer();
+ updateHUD();
+}
+
+function movePlayer(x,y){
+ if(!playing||paused)return;
+ player.x=Math.max(25,Math.min(W-25,x));
+ player.y=Math.max(H*.25,Math.min(H-100,y));
+}
+
+canvas.addEventListener("pointerdown",e=>{
+ pointerDown=true;
+ movePlayer(e.clientX,e.clientY);
+});
+canvas.addEventListener("pointermove",e=>{
+ if(pointerDown)movePlayer(e.clientX,e.clientY);
+});
+canvas.addEventListener("pointerup",()=>pointerDown=false);
+canvas.addEventListener("pointercancel",()=>pointerDown=false);
+
+document.getElementById("switch").onclick=switchForce;
+document.getElementById("pause").onclick=()=>{
+ if(!playing)return;
+ paused=!paused;
+ document.getElementById("pause").textContent=paused?"RESUME":"PAUSE";
+};
+
+document.getElementById("start").onclick=startGame;
+
+addEventListener("keydown",e=>{
+ if(e.code==="Space"){e.preventDefault();switchForce();}
+ if(e.key.toLowerCase()==="p"&&playing){
+  paused=!paused;
+  document.getElementById("pause").textContent=paused?"RESUME":"PAUSE";
+ }
+});
+</script>
+</body>
+</html>
