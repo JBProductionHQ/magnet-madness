@@ -1,0 +1,906 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080d20">
+<title>MAGNET MADNESS | JB PRODUCTION EMPIRE</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080d20;color:#fff;font-family:Arial,sans-serif;touch-action:none;user-select:none}
+canvas{display:block;width:100vw;height:100vh}
+button,input{font:inherit}
+button{color:#fff;background:linear-gradient(135deg,#153b70,#102044);border:1px solid #4adfff;border-radius:12px;padding:10px 14px;font-weight:bold;font-size:12px;cursor:pointer;margin:4px}
+button:active{transform:scale(.97)}
+button.primary{background:linear-gradient(120deg,#007fc5,#5635bd);padding:14px 24px;font-size:15px}
+#hud{position:absolute;top:10px;left:0;width:100%;display:flex;justify-content:space-around;gap:4px;pointer-events:none;text-shadow:0 2px 7px #000}
+.stat{text-align:center;font-size:10px;color:#9cb6df}
+.stat strong{display:block;color:white;font-size:17px;margin-top:3px}
+#mode{position:absolute;top:62px;left:50%;transform:translateX(-50%);font-weight:bold;font-size:11px;letter-spacing:2px;white-space:nowrap;color:#55e5ff}
+#soundControls{position:absolute;top:86px;right:8px;display:flex;gap:3px}
+#soundControls button{font-size:10px;padding:7px}
+#controls{position:absolute;bottom:10px;left:0;width:100%;display:flex;justify-content:center;gap:8px}
+#controls button{min-width:108px}
+#overlay{position:absolute;inset:0;background:#050918ed;display:flex;align-items:center;justify-content:center;padding:12px;text-align:center;z-index:5;overflow:auto}
+.panel{width:min(100%,430px);max-height:96vh;overflow:auto;padding:20px 17px;border:1px solid #285c9c;border-radius:20px;background:linear-gradient(145deg,#101d3c,#090e20);box-shadow:0 0 40px #1679bb33}
+h1{font-size:clamp(28px,8vw,42px);line-height:1;margin:0 0 8px;color:#55e5ff;text-shadow:0 0 18px #168bcf}
+.subtitle{color:#ffb6e3;font-weight:bold;letter-spacing:2px;font-size:10px}
+.panel p{color:#c5d4ee;line-height:1.45;font-size:13px;margin:9px 0}
+.small{font-size:10px!important;color:#8195b8!important}
+.hidden{display:none!important}
+input{width:min(100%,240px);padding:11px;border-radius:10px;border:1px solid #4adfff;background:#08152d;color:#fff;text-align:center}
+.avatarRow,.skinRow{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;margin:9px 0}
+.choice{font-size:23px;padding:7px 10px;min-width:46px}
+.selected{outline:2px solid #ffe16b;background:#28466f}
+.profile{padding:9px;background:#0a1831;border:1px solid #244b7b;border-radius:12px;margin:9px 0}
+.info{display:flex;justify-content:space-around;font-size:11px;color:#b9cbea;gap:8px;flex-wrap:wrap}
+.tile{background:#0a1831;border:1px solid #244b7b;border-radius:10px;padding:9px;margin:7px 0;font-size:12px}
+@media(max-height:560px){.panel{padding:11px}.panel p{margin:5px}#controls{bottom:3px}#soundControls{top:72px}}
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="hud">
+ <div class="stat">SCORE<strong id="score">0</strong></div>
+ <div class="stat">COINS<strong id="coins">0</strong></div>
+ <div class="stat">BEST<strong id="best">0</strong></div>
+ <div class="stat">LEVEL<strong id="level">1</strong></div>
+</div>
+
+<div id="mode">MAGNET: ATTRACT</div>
+
+<div id="soundControls">
+ <button id="musicBtn">MUSIC: ON</button>
+ <button id="soundBtn">SOUND: ON</button>
+</div>
+
+<div id="controls">
+ <button id="switchBtn">SWITCH FORCE</button>
+ <button id="pauseBtn">PAUSE</button>
+</div>
+
+<div id="overlay">
+ <div class="panel" id="panel"></div>
+</div>
+
+<script>
+"use strict";
+
+const $=id=>document.getElementById(id);
+const canvas=$("game");
+const ctx=canvas.getContext("2d");
+
+let W=innerWidth,H=innerHeight,DPR=1;
+let player=null,objects=[],particles=[],stars=[];
+let score=0,runCoins=0,level=1;
+let playing=false,paused=false,attract=true;
+let last=0,elapsed=0,spawnTimer=0,coinTimer=0;
+let raf=0,audio=null,musicTimer=null;
+let musicEnabled=true,soundEnabled=true;
+let keys={},pointer=false;
+
+const avatars=["🧑‍🚀","🤖","🦊","🐼","🐯","🐸","🐱","👾"];
+
+const skins=[
+ {name:"NEON",cost:0,color:"#37dfff"},
+ {name:"FIRE",cost:80,color:"#ff7043"},
+ {name:"LIME",cost:140,color:"#9cff57"},
+ {name:"VIOLET",cost:220,color:"#bb82ff"},
+ {name:"GOLD",cost:350,color:"#ffd84d"},
+ {name:"ICE",cost:500,color:"#a8f5ff"}
+];
+
+const defaultProfile={
+ name:"PLAYER",
+ avatar:"🧑‍🚀",
+ totalCoins:0,
+ xp:0,
+ best:0,
+ skin:0,
+ unlocked:[0],
+ runs:0,
+ missions:{coins:0,runs:0,score:0},
+ claimed:{coins:false,runs:false,score:false}
+};
+
+let profile={...defaultProfile};
+
+try{
+ const saved=JSON.parse(localStorage.getItem("mmProfileV2")||"null");
+ if(saved){
+  profile={
+   ...defaultProfile,
+   ...saved,
+   missions:{...defaultProfile.missions,...(saved.missions||{})},
+   claimed:{...defaultProfile.claimed,...(saved.claimed||{})}
+  };
+ }
+}catch(e){}
+
+function save(){
+ try{
+  localStorage.setItem("mmProfileV2",JSON.stringify(profile));
+  localStorage.setItem("magnetMadnessBest",String(profile.best));
+ }catch(e){}
+}
+
+function xpLevel(){
+ return 1+Math.floor(profile.xp/250);
+}
+
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+
+function resize(){
+ DPR=Math.min(devicePixelRatio||1,2);
+ W=innerWidth;
+ H=innerHeight;
+ canvas.width=Math.round(W*DPR);
+ canvas.height=Math.round(H*DPR);
+ ctx.setTransform(DPR,0,0,DPR,0,0);
+
+ if(player){
+  player.x=Math.min(W-24,Math.max(24,player.x));
+  player.y=Math.min(H-105,Math.max(H*.18,player.y));
+ }
+
+ createStars();
+}
+
+function createStars(){
+ stars=[];
+ for(let i=0;i<65;i++){
+  stars.push({
+   x:Math.random()*W,
+   y:Math.random()*H,
+   s:Math.random()*1.8+.4,
+   v:Math.random()*18+8,
+   a:Math.random()*.7+.2
+  });
+ }
+}
+
+addEventListener("resize",resize);
+resize();
+
+/* AUDIO */
+
+function initAudio(){
+ if(!audio){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(AC)audio=new AC();
+ }
+ if(audio?.state==="suspended")audio.resume();
+}
+
+function tone(f,d,type="sine",v=.07,slide=0){
+ if(!audio||!soundEnabled)return;
+
+ const o=audio.createOscillator();
+ const g=audio.createGain();
+ const n=audio.currentTime;
+
+ o.type=type;
+ o.frequency.setValueAtTime(f,n);
+
+ if(slide){
+  o.frequency.exponentialRampToValueAtTime(Math.max(20,f+slide),n+d);
+ }
+
+ g.gain.setValueAtTime(v,n);
+ g.gain.exponentialRampToValueAtTime(.001,n+d);
+
+ o.connect(g);
+ g.connect(audio.destination);
+ o.start(n);
+ o.stop(n+d);
+}
+
+function sound(name){
+ if(!audio||!soundEnabled)return;
+
+ if(name==="coin"){
+  tone(720,.12,"sine",.08,250);
+  setTimeout(()=>tone(1050,.12),65);
+ }else if(name==="switch"){
+  tone(attract?520:280,.18,"triangle",.08,attract?350:-100);
+ }else if(name==="hit"){
+  tone(95,.4,"sawtooth",.1,-55);
+ }else if(name==="start"){
+  tone(350,.2,"triangle",.07,250);
+ }else if(name==="bonus"){
+  tone(600,.3,"sine",.08,400);
+ }
+}
+
+function startMusic(){
+ if(!audio||!musicEnabled||musicTimer)return;
+
+ const notes=[110,165,220,165,130,196,247,196];
+ let i=0;
+
+ musicTimer=setInterval(()=>{
+  if(!playing||paused||!musicEnabled)return;
+
+  const o=audio.createOscillator();
+  const g=audio.createGain();
+
+  o.frequency.value=notes[i++%notes.length];
+  g.gain.value=.018;
+
+  o.connect(g);
+  g.connect(audio.destination);
+
+  o.start();
+  o.stop(audio.currentTime+.35);
+ },400);
+}
+
+function stopMusic(){
+ if(musicTimer){
+  clearInterval(musicTimer);
+  musicTimer=null;
+ }
+}
+
+/* EFFECTS AND HUD */
+
+function burst(x,y,color,count=9){
+ for(let i=0;i<count;i++){
+  const a=Math.random()*Math.PI*2;
+  const v=Math.random()*4+1;
+
+  particles.push({
+   x,y,
+   vx:Math.cos(a)*v,
+   vy:Math.sin(a)*v,
+   life:28,
+   max:28,
+   color
+  });
+ }
+}
+
+function updateHUD(){
+ $("score").textContent=Math.floor(score);
+ $("coins").textContent=runCoins;
+ $("best").textContent=profile.best;
+ $("level").textContent=level;
+}
+
+function modeUI(){
+ $("mode").textContent=attract?"MAGNET: ATTRACT":"MAGNET: REPEL";
+ $("mode").style.color=attract?"#55e5ff":"#ff83c9";
+}
+
+/* MENUS */
+
+function showMenu(){
+ playing=false;
+ paused=false;
+ stopMusic();
+
+ $("overlay").classList.remove("hidden");
+
+ $("panel").innerHTML=`
+ <div class="subtitle">JB PRODUCTION EMPIRE PRESENTS</div>
+ <h1>MAGNET<br>MADNESS</h1>
+ <p>CONTROL THE FORCE. MASTER THE CHAOS.</p>
+
+ <div class="profile">
+  <div style="font-size:30px">${profile.avatar}</div>
+  <b>${escapeHTML(profile.name)}</b>
+
+  <div class="info">
+   <span>LEVEL ${xpLevel()}</span>
+   <span>${profile.totalCoins} 🪙</span>
+   <span>BEST ${profile.best}</span>
+  </div>
+
+  <button id="editProfile">EDIT PROFILE</button>
+ </div>
+
+ <button class="primary" id="startBtn">START GAME</button>
+
+ <div>
+  <button id="skinBtn">MAGNET SKINS</button>
+  <button id="missionBtn">MISSIONS</button>
+  <button id="helpBtn">HOW TO PLAY</button>
+ </div>
+
+ <p class="small">WE DO WHAT WE DO BEST. · JB PRODUCTION EMPIRE</p>
+ `;
+
+ $("startBtn").onclick=startGame;
+ $("editProfile").onclick=profileScreen;
+ $("skinBtn").onclick=skinScreen;
+ $("missionBtn").onclick=missionScreen;
+ $("helpBtn").onclick=helpScreen;
+}
+
+function profileScreen(){
+ $("panel").innerHTML=`
+ <h1>PLAYER PROFILE</h1>
+ <p>Choose your gaming name and avatar.</p>
+
+ <input id="playerName" maxlength="16"
+ value="${escapeHTML(profile.name)}" placeholder="Your username">
+
+ <div class="avatarRow">
+ ${avatars.map(a=>`
+  <button class="choice ${a===profile.avatar?"selected":""}" data-avatar="${a}">${a}</button>
+ `).join("")}
+ </div>
+
+ <button class="primary" id="saveProfile">SAVE PROFILE</button>
+ <button id="back">BACK</button>
+ `;
+
+ let chosen=profile.avatar;
+
+ document.querySelectorAll("[data-avatar]").forEach(b=>{
+  b.onclick=()=>{
+   chosen=b.dataset.avatar;
+   document.querySelectorAll("[data-avatar]").forEach(x=>{
+    x.classList.toggle("selected",x===b);
+   });
+  };
+ });
+
+ $("saveProfile").onclick=()=>{
+  profile.name=$("playerName").value.trim().slice(0,16)||"PLAYER";
+  profile.avatar=chosen;
+  save();
+  showMenu();
+ };
+
+ $("back").onclick=showMenu;
+}
+
+function skinScreen(){
+ $("panel").innerHTML=`
+ <h1>MAGNET SKINS</h1>
+ <p>Unlock a new magnetic core with your collected coins.</p>
+
+ <div class="skinRow">
+ ${skins.map((s,i)=>`
+  <button class="choice ${profile.skin===i?"selected":""}"
+  data-skin="${i}" style="color:${s.color}">
+  ●<br><small>${s.name}</small>
+  </button>
+ `).join("")}
+ </div>
+
+ <p>Wallet: ${profile.totalCoins} 🪙</p>
+ <p id="skinInfo">Choose a skin to view its price.</p>
+ <button id="back">BACK</button>
+ `;
+
+ document.querySelectorAll("[data-skin]").forEach(b=>{
+  b.onclick=()=>{
+   const i=Number(b.dataset.skin);
+   const s=skins[i];
+
+   $("skinInfo").textContent=profile.unlocked.includes(i)
+    ?`${s.name} is unlocked. Tap again to equip.`
+    :`${s.name} costs ${s.cost} coins. Tap again to buy.`;
+
+   b.onclick=()=>{
+    if(!profile.unlocked.includes(i)){
+     if(profile.totalCoins<s.cost){
+      $("skinInfo").textContent="Not enough coins yet.";
+      return;
+     }
+
+     profile.totalCoins-=s.cost;
+     profile.unlocked.push(i);
+    }
+
+    profile.skin=i;
+    save();
+    skinScreen();
+   };
+  };
+ });
+
+ $("back").onclick=showMenu;
+}
+
+function missionScreen(){
+ const m=profile.missions;
+ const c=profile.claimed;
+
+ $("panel").innerHTML=`
+ <h1>MISSIONS</h1>
+
+ <div class="tile">
+  Collect 20 coins · ${Math.min(m.coins,20)}/20
+  ${c.coins?"✓":m.coins>=20?'<button id="claimCoins">CLAIM +50 XP</button>':""}
+ </div>
+
+ <div class="tile">
+  Play 3 runs · ${Math.min(m.runs,3)}/3
+  ${c.runs?"✓":m.runs>=3?'<button id="claimRuns">CLAIM +50 XP</button>':""}
+ </div>
+
+ <div class="tile">
+  Reach 300 score · ${m.score>=300?"COMPLETED":"NOT YET"}
+  ${c.score?"✓":m.score>=300?'<button id="claimScore">CLAIM +100 XP</button>':""}
+ </div>
+
+ <p class="small">Complete missions to earn bonus experience.</p>
+ <button id="back">BACK</button>
+ `;
+
+ const rewards=[
+  ["coins",50],
+  ["runs",50],
+  ["score",100]
+ ];
+
+ rewards.forEach(([k,x])=>{
+  const id="claim"+k[0].toUpperCase()+k.slice(1);
+  const b=$(id);
+
+  if(b){
+   b.onclick=()=>{
+    profile.xp+=x;
+    profile.claimed[k]=true;
+    save();
+    missionScreen();
+   };
+  }
+ });
+
+ $("back").onclick=showMenu;
+}
+
+function helpScreen(){
+ $("panel").innerHTML=`
+ <h1>HOW TO PLAY</h1>
+ <p><b>MOVE:</b> Drag your magnetic core. On a computer, use WASD or arrow keys.</p>
+ <p><b>ATTRACT:</b> Pull energy coins towards you, but avoid dangerous metal objects.</p>
+ <p><b>REPEL:</b> Push dangerous objects away. Switch force at the right moment.</p>
+ <p>Collect coins, build your score, earn XP, complete missions and unlock skins.</p>
+ <button id="back">BACK</button>
+ `;
+
+ $("back").onclick=showMenu;
+}
+
+/* GAMEPLAY */
+
+function reset(){
+ score=0;
+ runCoins=0;
+ level=1;
+ elapsed=0;
+ spawnTimer=0;
+ coinTimer=0;
+ attract=true;
+ paused=false;
+ objects=[];
+ particles=[];
+
+ player={x:W/2,y:H*.62,r:17};
+
+ $("pauseBtn").textContent="PAUSE";
+
+ modeUI();
+ updateHUD();
+}
+
+function startGame(){
+ initAudio();
+ reset();
+
+ playing=true;
+ $("overlay").classList.add("hidden");
+
+ sound("start");
+ startMusic();
+
+ last=performance.now();
+
+ cancelAnimationFrame(raf);
+ raf=requestAnimationFrame(loop);
+}
+
+function finishGame(){
+ if(!playing)return;
+
+ playing=false;
+ stopMusic();
+
+ profile.runs++;
+ profile.missions.runs++;
+
+ profile.missions.score=Math.max(
+  profile.missions.score,
+  Math.floor(score)
+ );
+
+ profile.xp+=Math.floor(score/2)+runCoins*5;
+ profile.totalCoins+=runCoins;
+ profile.missions.coins+=runCoins;
+
+ if(score>profile.best){
+  profile.best=Math.floor(score);
+ }
+
+ save();
+ updateHUD();
+ sound("hit");
+
+ $("overlay").classList.remove("hidden");
+
+ $("panel").innerHTML=`
+ <div class="subtitle">MAGNETIC STORM COMPLETE</div>
+ <h1>GAME OVER</h1>
+
+ <p>YOUR SCORE<br>
+ <strong style="font-size:36px;color:#55e5ff">${Math.floor(score)}</strong>
+ </p>
+
+ <p>
+ COINS THIS RUN: ${runCoins}<br>
+ BEST SCORE: ${profile.best}<br>
+ PLAYER LEVEL: ${xpLevel()}
+ </p>
+
+ <button class="primary" id="again">PLAY AGAIN</button>
+ <button id="home">MAIN MENU</button>
+ `;
+
+ $("again").onclick=startGame;
+ $("home").onclick=showMenu;
+}
+
+function spawn(type){
+ objects.push({
+  x:25+Math.random()*(W-50),
+  y:-25,
+  r:type==="coin"?10:15,
+  type,
+  vx:(Math.random()-.5)*1.2,
+  vy:1.2+Math.random()*1.3,
+  rot:Math.random()*6,
+  spin:(Math.random()-.5)*.07
+ });
+}
+
+function draw(dt){
+ ctx.fillStyle="#080d20";
+ ctx.fillRect(0,0,W,H);
+
+ const g=ctx.createRadialGradient(
+  W/2,H*.55,20,W/2,H*.55,Math.max(W,H)*.75
+ );
+
+ g.addColorStop(0,"#14264a");
+ g.addColorStop(1,"#080d20");
+
+ ctx.fillStyle=g;
+ ctx.fillRect(0,0,W,H);
+
+ stars.forEach(s=>{
+  s.y+=s.v*dt;
+  if(s.y>H)s.y=0;
+
+  ctx.globalAlpha=s.a;
+  ctx.fillStyle="#a9dfff";
+  ctx.beginPath();
+  ctx.arc(s.x,s.y,s.s,0,Math.PI*2);
+  ctx.fill();
+ });
+
+ ctx.globalAlpha=1;
+ ctx.strokeStyle="#1b3555";
+
+ for(let y=(elapsed*24)%48;y<H;y+=48){
+  ctx.beginPath();
+  ctx.moveTo(0,y);
+  ctx.lineTo(W,y);
+  ctx.stroke();
+ }
+
+ for(let x=0;x<W;x+=48){
+  ctx.beginPath();
+  ctx.moveTo(x,0);
+  ctx.lineTo(x,H);
+  ctx.stroke();
+ }
+}
+
+function loop(now){
+ if(!playing)return;
+
+ raf=requestAnimationFrame(loop);
+
+ if(paused)return;
+
+ const dt=Math.min((now-last)/16.667,2);
+ last=now;
+ elapsed+=dt/60;
+
+ if(keys.ArrowLeft||keys.a||keys.A)player.x-=4.5*dt;
+ if(keys.ArrowRight||keys.d||keys.D)player.x+=4.5*dt;
+ if(keys.ArrowUp||keys.w||keys.W)player.y-=4.5*dt;
+ if(keys.ArrowDown||keys.s||keys.S)player.y+=4.5*dt;
+
+ player.x=Math.max(24,Math.min(W-24,player.x));
+ player.y=Math.max(H*.18,Math.min(H-105,player.y));
+
+ score+=.12*dt;
+ level=1+Math.floor(score/250);
+
+ spawnTimer+=dt;
+ coinTimer+=dt;
+
+ if(spawnTimer>Math.max(24,68-level*4)){
+  spawn("danger");
+
+  if(level>=4&&Math.random()>.5){
+   spawn("danger");
+  }
+
+  spawnTimer=0;
+ }
+
+ if(coinTimer>Math.max(30,55-level*2)){
+  spawn("coin");
+  coinTimer=0;
+ }
+
+ draw(dt);
+
+ let hit=false;
+
+ for(let i=objects.length-1;i>=0;i--){
+  const o=objects[i];
+
+  const dx=player.x-o.x;
+  const dy=player.y-o.y;
+  const d=Math.hypot(dx,dy)||1;
+
+  if(d<155){
+   const force=attract?1:-1;
+   const strength=(attract?.11:.17)*dt;
+
+   o.vx+=dx/d*strength*force;
+   o.vy+=dy/d*strength*force;
+  }
+
+  o.x+=o.vx*dt;
+  o.y+=o.vy*dt;
+  o.vx*=.997;
+  o.vy+=.012*dt;
+
+  if(d<player.r+o.r){
+   if(o.type==="coin"){
+    runCoins++;
+    score+=15;
+    burst(o.x,o.y,"#ffd84d",12);
+    sound("coin");
+    objects.splice(i,1);
+    continue;
+   }
+
+   if(attract){
+    hit=true;
+    break;
+   }
+
+   score+=5;
+   burst(o.x,o.y,"#ff6cbd",10);
+   objects.splice(i,1);
+   continue;
+  }
+
+  if(o.y>H+45||o.x<-60||o.x>W+60){
+   objects.splice(i,1);
+  }
+ }
+
+ if(hit){
+  burst(player.x,player.y,"#ff4779",24);
+  finishGame();
+  return;
+ }
+
+ objects.forEach(o=>{
+  ctx.save();
+  ctx.translate(o.x,o.y);
+  o.rot+=o.spin;
+  ctx.rotate(o.rot);
+  ctx.shadowBlur=18;
+
+  if(o.type==="coin"){
+   ctx.shadowColor="#ffd84d";
+   ctx.fillStyle="#ffd84d";
+   ctx.beginPath();
+   ctx.arc(0,0,o.r,0,Math.PI*2);
+   ctx.fill();
+
+   ctx.fillStyle="#79500a";
+   ctx.font="bold 12px Arial";
+   ctx.textAlign="center";
+   ctx.textBaseline="middle";
+   ctx.fillText("$",0,1);
+  }else{
+   ctx.shadowColor="#ff436e";
+   ctx.fillStyle="#fa416b";
+   ctx.beginPath();
+   ctx.moveTo(0,-o.r);
+   ctx.lineTo(o.r,o.r);
+   ctx.lineTo(-o.r,o.r);
+   ctx.fill();
+
+   ctx.fillStyle="#fff";
+   ctx.font="bold 12px Arial";
+   ctx.textAlign="center";
+   ctx.fillText("!",0,3);
+  }
+
+  ctx.restore();
+ });
+
+ particles=particles.filter(p=>p.life>0);
+
+ particles.forEach(p=>{
+  p.x+=p.vx*dt;
+  p.y+=p.vy*dt;
+  p.life-=dt;
+
+  ctx.globalAlpha=p.life/p.max;
+  ctx.fillStyle=p.color;
+  ctx.beginPath();
+  ctx.arc(p.x,p.y,2.5,0,Math.PI*2);
+  ctx.fill();
+ });
+
+ ctx.globalAlpha=1;
+
+ const color=skins[profile.skin]?.color||"#37dfff";
+
+ ctx.save();
+ ctx.shadowBlur=28;
+ ctx.shadowColor=color;
+
+ const gr=ctx.createRadialGradient(
+  player.x-5,player.y-7,2,
+  player.x,player.y,player.r
+ );
+
+ gr.addColorStop(0,"#fff");
+ gr.addColorStop(.35,color);
+ gr.addColorStop(1,"#073c91");
+
+ ctx.fillStyle=gr;
+ ctx.beginPath();
+
+ ctx.arc(
+  player.x,player.y,
+  player.r*(1+Math.sin(elapsed*5)*.07),
+  0,Math.PI*2
+ );
+
+ ctx.fill();
+
+ ctx.strokeStyle=attract?"#37dfff":"#ff5bb7";
+ ctx.lineWidth=2;
+
+ ctx.beginPath();
+ ctx.arc(player.x,player.y,player.r+9,0,Math.PI*2);
+ ctx.stroke();
+
+ ctx.restore();
+
+ updateHUD();
+}
+
+/* CONTROLS */
+
+function move(x,y){
+ if(playing&&!paused){
+  player.x=Math.max(24,Math.min(W-24,x));
+  player.y=Math.max(H*.18,Math.min(H-105,y));
+ }
+}
+
+canvas.addEventListener("pointerdown",e=>{
+ pointer=true;
+ move(e.clientX,e.clientY);
+});
+
+canvas.addEventListener("pointermove",e=>{
+ if(pointer)move(e.clientX,e.clientY);
+});
+
+addEventListener("pointerup",()=>pointer=false);
+
+$("switchBtn").onclick=()=>{
+ if(!playing||paused)return;
+
+ attract=!attract;
+ modeUI();
+ sound("switch");
+
+ burst(
+  player.x,
+  player.y,
+  attract?"#51eaff":"#ff65b9",
+  12
+ );
+};
+
+$("pauseBtn").onclick=()=>{
+ if(!playing)return;
+
+ paused=!paused;
+ $("pauseBtn").textContent=paused?"RESUME":"PAUSE";
+
+ if(!paused){
+  last=performance.now();
+  startMusic();
+ }
+};
+
+$("musicBtn").onclick=()=>{
+ musicEnabled=!musicEnabled;
+
+ $("musicBtn").textContent="MUSIC: "+(musicEnabled?"ON":"OFF");
+
+ if(musicEnabled&&playing&&!paused){
+  startMusic();
+ }else{
+  stopMusic();
+ }
+};
+
+$("soundBtn").onclick=()=>{
+ soundEnabled=!soundEnabled;
+
+ $("soundBtn").textContent="SOUND: "+(soundEnabled?"ON":"OFF");
+
+ if(soundEnabled)sound("switch");
+};
+
+addEventListener("keydown",e=>{
+ keys[e.key]=true;
+
+ if(e.code==="Space"){
+  e.preventDefault();
+  $("switchBtn").click();
+ }
+
+ if(e.key.toLowerCase()==="p"){
+  $("pauseBtn").click();
+ }
+});
+
+addEventListener("keyup",e=>{
+ keys[e.key]=false;
+});
+
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden&&playing&&!paused){
+  paused=true;
+  $("pauseBtn").textContent="RESUME";
+ }
+});
+
+/* INITIALIZE */
+
+draw(0);
+showMenu();
+
+</script>
+</body>
+</html>
